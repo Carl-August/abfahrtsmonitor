@@ -1,25 +1,8 @@
 #!/usr/bin/python3
-# =============================================================================
-# Abfahrtsmonitor – E-Ink Anzeigetafel für den Flur
-# =============================================================================
-#
-# Beschreibung:
-#   Zeigt auf einem Waveshare 7.5" E-Ink Display (800x480px, schwarz/weiß)
-#   folgende Informationen an:
-#     - Aktuelle Uhrzeit & Datum (Wochentag, Datum, Kalenderwoche)
-#     - Aktuelles Wetter (Icon + Temperatur, OpenWeatherMap API)
-#     - DVB-Abfahrten: Stadteinwärts & Stadtauswärts (volle Breite, y=80..280)
-#       Spalten je Seite: Linie(80) | Richtung(150) | Minuten(50) | Uhrzeit(120)
-#     - 7-Tage Wettervorhersage (spaltenweise, volle Breite, y=280..480)
-#
-# Hardware:
-#   - Raspberry Pi 4 Model B Rev 1.5
-#   - Display:   Waveshare 7.5inch e-Paper HAT V2 (epd7in5_V2)
-#                Ansteuerung via SPI (/dev/spidev0.0)
-#
-# =============================================================================
+# Abfahrtsmonitor – E-Ink Anzeigetafel für öffentliche Verkehrsmittel
+# Siehe README.md für vollständige Dokumentation
 
-import sys, os, time, requests, re, logging, argparse
+import sys, os, time, requests, re, logging, argparse, json
 from datetime import datetime, timedelta, timezone
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -137,12 +120,40 @@ else:
     apply_color_mode(True)
     log.info("Auto-Modus: Startet mit LIGHT-MODE, wird nach Sonnendaten angepasst")
 
+# ---- Konfiguration laden ----
+config_path = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'config.json')
+try:
+    with open(config_path, 'r') as f:
+        config = json.load(f)
+    log.info(f"Konfiguration geladen: {config_path}")
+except FileNotFoundError:
+    log.critical(f"config.json nicht gefunden unter {config_path}")
+    sys.exit(1)
+except json.JSONDecodeError as e:
+    log.critical(f"config.json ist ungültiges JSON: {e}")
+    sys.exit(1)
+
+# Config-Werte extrahieren mit Defaults/Validierung
+vvo_stop_id = config.get('vvo_stop_id')
+weather_latitude = config.get('weather_latitude')
+weather_longitude = config.get('weather_longitude')
+
+if not vvo_stop_id:
+    log.critical("config.json: 'vvo_stop_id' ist erforderlich")
+    sys.exit(1)
+if weather_latitude is None or weather_longitude is None:
+    log.critical("config.json: 'weather_latitude' und 'weather_longitude' sind erforderlich")
+    sys.exit(1)
+
 # ---- API ----
-VVO_JSON_URL       = "https://webapi.vvo-online.de/dm?stopid=33000146&format=json"
+VVO_JSON_URL       = f"https://webapi.vvo-online.de/dm?stopid={vvo_stop_id}&format=json"
 OPEN_METEO_URL     = "https://api.open-meteo.com/v1/forecast"
-OPEN_METEO_LAT     = 51.05
-OPEN_METEO_LON     = 13.74
+OPEN_METEO_LAT     = weather_latitude
+OPEN_METEO_LON     = weather_longitude
 WEEKDAYS_DE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
+log.info(f"VVO Stop-ID: {vvo_stop_id}")
+log.info(f"Wetter-Koordinaten: ({weather_latitude}, {weather_longitude})")
 
 # Millisekunden-Timestamp aus VVO /Date(...)/-Format extrahieren.
 # Das VVO-Format ist /Date(1778695740000-0000)/ – der Zeitzonenoffset
