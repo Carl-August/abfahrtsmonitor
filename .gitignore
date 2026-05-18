@@ -1,0 +1,17 @@
+# Python-Sicherungsdateien ignorieren
+__pycache__/
+*.pyc
+
+# Die virtuelle Umgebung ignorieren (wird auf GitHub nicht gebraucht)
+venv/
+
+# Echte Konfiguration mit privaten Daten ignorieren
+config.json
+
+# Temporäre Bilder oder Logs ignorieren
+screen.png
+debug_screen.png
+*.log
+
+# Betriebssystem-Restdateien
+.DS_Store
